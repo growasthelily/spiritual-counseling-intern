@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 # --- 1. 系統基本設定與規則定義 ---
-st.set_page_config(page_title="實習工時紀錄及查詢系統", page_icon="📋", layout="wide")
+st.set_page_config(page_title="靈性諮商實習工時紀錄及查詢系統", page_icon="📋", layout="wide")
 
 SHEET_ID = "1iX52_JmAP0WnmxMro6Jmsnukk7-vCeUo950q0yL-pzI"
 CATEGORIES = ["1.研習課程", "2.抵免", "3.演講", "4.帶團體", "5.個別協談"]
@@ -54,13 +54,11 @@ def get_data():
         )
     return users_df, logs_df
 
-
-
 # --- 3. 計算時數與檢核函式 ---
 def evaluate_hours(student_logs):
     summary = {}
-    valid_total = 0.0  # 實際採計總時數
-    raw_total = 0.0  # 原始登記總時數
+    valid_total = 0.0
+    raw_total = 0.0
 
     for cat in CATEGORIES:
         cat_sum = (
@@ -72,7 +70,6 @@ def evaluate_hours(student_logs):
         rule = RULES[cat]
 
         if rule["type"] == "max":
-            # 上限型：超過60小時僅採計60小時
             counted = min(cat_sum, rule["limit"])
             status = (
                 f"⚠️ 已達上限 (原始 {cat_sum}h，採計 {counted}h)"
@@ -80,7 +77,6 @@ def evaluate_hours(student_logs):
                 else f"✅ 正常 (上限 {rule['limit']}h)"
             )
         else:
-            # 下限型：必須大於等於門檻
             counted = cat_sum
             diff = rule["limit"] - cat_sum
             status = (
@@ -98,7 +94,6 @@ def evaluate_hours(student_logs):
 
     return summary, round(raw_total, 1), round(valid_total, 1)
 
-
 # --- 4. 登入狀態管理 ---
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
@@ -106,7 +101,7 @@ if "logged_in" not in st.session_state:
 
 # --- 5. 登入畫面 ---
 if not st.session_state.logged_in:
-    st.title("🎓 實習工時紀錄及查詢系統")
+    st.title("🎓 靈性諮商實習工時紀錄及查詢系統")
     st.markdown("請輸入您的學號/職員編號與密碼登入：")
 
     with st.form("login_form"):
@@ -131,7 +126,6 @@ if not st.session_state.logged_in:
 user = st.session_state.user_info
 users_df, logs_df = get_data()
 
-# 側邊欄資訊與登出
 with st.sidebar:
     st.header(f"👋 您好，{user['name']}")
     role_label = (
@@ -156,12 +150,10 @@ if user["role"] == "student":
     )
     summary, raw_total, valid_total = evaluate_hours(my_logs)
 
-    # 總進度顯示
     col1, col2, col3 = st.columns(3)
     col1.metric("有效採計總時數 (目標 108h)", f"{valid_total} 小時")
     col2.metric("原始登錄總時數", f"{raw_total} 小時")
 
-    # 檢查是否全部條件皆符合
     min_passed = all(
         summary[c]["raw"] >= RULES[c]["limit"]
         for c in CATEGORIES
@@ -174,7 +166,6 @@ if user["role"] == "student":
 
     st.progress(min(valid_total / TOTAL_REQUIRED, 1.0))
 
-    # 各類別明細表
     st.subheader("📌 5 大類別時數檢核")
     cat_cols = st.columns(5)
     for idx, cat in enumerate(CATEGORIES):
@@ -185,7 +176,6 @@ if user["role"] == "student":
 
     st.divider()
 
-    # 分頁：新增紀錄 vs 查詢歷史紀錄
     tab1, tab2 = st.tabs(["➕ 登錄新工時", "📜 我的已登錄明細"])
 
     with tab1:
@@ -244,7 +234,6 @@ elif user["role"] == "staff":
     if students.empty:
         st.warning("目前 users 資料表中沒有任何學員資料。")
     else:
-        # 彙整所有學員的達標狀態表
         overview_list = []
         for _, stu in students.iterrows():
             s_acc = stu["account"]
@@ -279,7 +268,6 @@ elif user["role"] == "staff":
         st.subheader("📋 全體學員時數檢核總表")
         st.dataframe(overview_df, use_container_width=True, hide_index=True)
 
-        # 提供一鍵下載總表 CSV
         csv_overview = overview_df.to_csv(index=False).encode("utf-8-sig")
         st.download_button(
             "📥 下載全體學員檢核總表 (CSV)",
@@ -290,14 +278,13 @@ elif user["role"] == "staff":
 
         st.divider()
 
-        # 查詢單一學員或全部原始明細
         st.subheader("🔍 查詢詳細登錄紀錄")
         filter_options = ["全部學員"] + [
             f"{row['account']} - {row['name']}" for _, row in students.iterrows()
         ]
         selected_filter = st.selectbox("選擇要檢視的學員：", filter_options)
 
-  if not logs_df.empty:
+        if not logs_df.empty:
             filtered_logs = logs_df.copy()
             if selected_filter != "全部學員":
                 target_acc = selected_filter.split(" - ")[0]
