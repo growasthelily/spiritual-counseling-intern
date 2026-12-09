@@ -297,7 +297,7 @@ elif user["role"] == "staff":
         ]
         selected_filter = st.selectbox("選擇要檢視的學員：", filter_options)
 
-        if not logs_df.empty:
+  if not logs_df.empty:
             filtered_logs = logs_df.copy()
             if selected_filter != "全部學員":
                 target_acc = selected_filter.split(" - ")[0]
@@ -305,6 +305,9 @@ elif user["role"] == "staff":
                     filtered_logs["account"] == target_acc
                 ]
 
+            show_logs = filtered_logs[
+                ["account", "name", "date", "category", "hours", "notes"]
+            ].sort_values(by="date", ascending=False)
             show_logs.columns = [
                 "學號",
                 "姓名",
