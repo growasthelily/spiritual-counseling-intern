@@ -1,16 +1,14 @@
-
 from datetime import datetime
 import gspread
 import pandas as pd
 import streamlit as st
 
 # --- 1. 系統基本設定與規則定義 ---
-#st.set_page_config(page_title="實習工時紀錄及查詢系統", page_icon="📋", layout="wide")
+st.set_page_config(page_title="實習工時紀錄及查詢系統", page_icon="📋", layout="wide")
+
 SHEET_ID = "1iX52_JmAP0WnmxMro6Jmsnukk7-vCeUo950q0yL-pzI"
-SHEET_NAME = "SpiritualCounselingInternship"
 CATEGORIES = ["1.研習課程", "2.抵免", "3.演講", "4.帶團體", "5.個別協談"]
 
-# 檢核規則設定
 RULES = {
     "1.研習課程": {"type": "max", "limit": 60, "desc": "採計上限 60 小時"},
     "2.抵免": {"type": "max", "limit": 60, "desc": "採計上限 60 小時"},
@@ -20,28 +18,32 @@ RULES = {
 }
 TOTAL_REQUIRED = 108
 
-# --- 2. 連接 Google Sheets (使用 gspread 新版內建認證) ---
+# --- 2. 連接 Google Sheets ---
 @st.cache_resource
 def init_connection():
     try:
-        # 優先嘗試從 Streamlit Cloud 雲端保險箱讀取
         if "gcp_service_account" in st.secrets:
             client = gspread.service_account_from_dict(
                 st.secrets["gcp_service_account"]
             )
             return client.open_by_key(SHEET_ID)
     except Exception:
-        # 若本機沒有設定 secrets.toml，會跳到這裡，改讀取本機的 credentials.json
         pass
 
     client = gspread.service_account(filename="credentials.json")
     return client.open_by_key(SHEET_ID)
 
+try:
+    sheet = init_connection()
+    users_ws = sheet.worksheet("users")
+    logs_ws = sheet.worksheet("logs")
+except Exception as e:
+    st.error(f"無法連接至 Google 試算表，請檢查憑證與共用設定。錯誤訊息：{e}")
+    st.stop()
 
 def get_data():
     users_df = pd.DataFrame(users_ws.get_all_records())
     logs_df = pd.DataFrame(logs_ws.get_all_records())
-    # 確保帳號欄位皆為字串型態避免比對錯誤
     if not users_df.empty:
         users_df["account"] = users_df["account"].astype(str)
         users_df["password"] = users_df["password"].astype(str)
@@ -51,6 +53,7 @@ def get_data():
             0
         )
     return users_df, logs_df
+
 
 
 # --- 3. 計算時數與檢核函式 ---
