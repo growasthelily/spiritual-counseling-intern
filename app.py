@@ -1,7 +1,9 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import gspread
 import pandas as pd
 import streamlit as st
+
+TW_TZ = timezone(timedelta(hours=8))
 
 # ==========================================
 # 1. 系統基本設定與檢核規則定義
@@ -30,13 +32,11 @@ RULES = {
 }
 TOTAL_REQUIRED = 108
 
-
 # ==========================================
 # 2. 連接 Google Sheets 資料庫
 # ==========================================
 @st.cache_resource
 def init_connection():
-    # 優先讀取 Streamlit Cloud Secrets；本機測試則讀取 credentials.json
     try:
         if "gcp_service_account" in st.secrets:
             client = gspread.service_account_from_dict(
@@ -49,7 +49,6 @@ def init_connection():
     client = gspread.service_account(filename="credentials.json")
     return client.open_by_key(SHEET_ID)
 
-
 try:
     sheet = init_connection()
     users_ws = sheet.worksheet("users")
@@ -58,9 +57,7 @@ except Exception as e:
     st.error(f"無法連接至 Google 試算表，請檢查憑證與共用設定。錯誤訊息：{e}")
     st.stop()
 
-
 def get_data():
-    """讀取最新資料並保留原始試算表列號 (row_num)"""
     users_raw = users_ws.get_all_records()
     logs_raw = logs_ws.get_all_records()
 
@@ -82,14 +79,13 @@ def get_data():
 
     return users_df, logs_df
 
-
 # ==========================================
 # 3. 5大類別上下限檢核與總時數計算
 # ==========================================
 def evaluate_hours(student_logs):
     summary = {}
-    valid_total = 0.0  # 有效採計總時數
-    raw_total = 0.0  # 原始登記總時數
+    valid_total = 0.0
+    raw_total = 0.0
 
     for cat in CATEGORIES:
         cat_sum = (
@@ -101,14 +97,12 @@ def evaluate_hours(student_logs):
         rule = RULES[cat]
 
         if rule["type"] == "max":
-            # 上限型：超過60小時僅採計60小時
             counted = min(cat_sum, float(rule["limit"]))
             if cat_sum > rule["limit"]:
                 status = f"⚠️ 已達採計上限 (原始 {round(cat_sum, 1)}h，採計 {round(counted, 1)}h)"
             else:
                 status = f"✅ 符合規範 (上限 {rule['limit']}h)"
         else:
-            # 下限型：必須大於等於規定門檻
             counted = cat_sum
             diff = rule["limit"] - cat_sum
             if cat_sum >= rule["limit"]:
@@ -123,18 +117,15 @@ def evaluate_hours(student_logs):
             "status": status,
         }
 
-    # 檢查所有下限型類別是否皆達標
     min_passed = all(
         summary[c]["raw"] >= RULES[c]["limit"]
         for c in CATEGORIES
         if RULES[c]["type"] == "min"
     )
-    # 檢查有效總時數是否 >= 108
     total_passed = round(valid_total, 1) >= TOTAL_REQUIRED
     is_qualified = min_passed and total_passed
 
     return summary, round(raw_total, 1), round(valid_total, 1), is_qualified
-
 
 # ==========================================
 # 4. 登入狀態管理與登入畫面
@@ -168,7 +159,6 @@ if not st.session_state.logged_in:
                     st.error("帳號或密碼錯誤，請重新輸入。")
     st.stop()
 
-
 # ==========================================
 # 5. 已登入主畫面與側邊欄
 # ==========================================
@@ -187,7 +177,6 @@ with st.sidebar:
         st.session_state.user_info = {}
         st.rerun()
 
-
 # ==========================================
 # 視角 A：實習學員介面 (增刪修 + 檢核 + 改密碼)
 # ==========================================
@@ -201,7 +190,6 @@ if user["role"] == "student":
     )
     summary, raw_total, valid_total, is_qualified = evaluate_hours(my_logs)
 
-    # 總時數與畢業門檻指標卡
     col1, col2, col3 = st.columns(3)
     col1.metric(
         "有效採計總時數 (目標 108h)",
@@ -221,7 +209,6 @@ if user["role"] == "student":
 
     st.progress(min(valid_total / TOTAL_REQUIRED, 1.0))
 
-    # 5大類別上下限檢核卡片
     st.subheader("📌 5 大類別上下限檢核")
     cat_cols = st.columns(5)
     for idx, cat in enumerate(CATEGORIES):
@@ -232,7 +219,6 @@ if user["role"] == "student":
 
     st.divider()
 
-    # 功能分頁：新增、查詢/修改/刪除、修改密碼
     tab1, tab2, tab3 = st.tabs([
         "➕ 新增工時紀錄",
         "✏️ 查詢 / 修改 / 刪除明細",
@@ -243,7 +229,9 @@ if user["role"] == "student":
     with tab1:
         with st.form("add_log_form", clear_on_submit=True):
             c1, c2, c3 = st.columns(3)
-            work_date = c1.date_input("實習日期", datetime.now())
+            work_date = c1.date_input(
+                "實習日期", datetime.now(TW_TZ), format="YYYY/MM/DD"
+            )
             category = c2.selectbox("實習類別", CATEGORIES)
             hours = c3.number_input(
                 "時數 (小時)",
@@ -259,12 +247,13 @@ if user["role"] == "student":
                 if not notes.strip():
                     st.warning("⚠️ 請填寫活動名稱或服務內容簡述！")
                 else:
-                    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    now_str = datetime.now(TW_TZ).strftime("%Y/%m/%d %H:%M:%S")
+                    work_date_str = work_date.strftime("%Y/%m/%d")
                     new_row = [
                         now_str,
                         user["account"],
                         user["name"],
-                        str(work_date),
+                        work_date_str,
                         category,
                         float(hours),
                         notes.strip(),
@@ -317,9 +306,11 @@ if user["role"] == "student":
                 try:
                     default_date = pd.to_datetime(target_record["date"]).date()
                 except Exception:
-                    default_date = datetime.now().date()
+                    default_date = datetime.now(TW_TZ).date()
 
-                new_date = ec1.date_input("修改日期", value=default_date)
+                new_date = ec1.date_input(
+                    "修改日期", value=default_date, format="YYYY/MM/DD"
+                )
                 cat_idx = (
                     CATEGORIES.index(target_record["category"])
                     if target_record["category"] in CATEGORIES
@@ -349,14 +340,17 @@ if user["role"] == "student":
                     if not new_notes.strip():
                         st.warning("⚠️ 內容簡述不能為空白！")
                     else:
-                        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                        now_str = datetime.now(TW_TZ).strftime(
+                            "%Y/%m/%d %H:%M:%S"
+                        )
+                        new_date_str = new_date.strftime("%Y/%m/%d")
                         logs_ws.update(
                             f"A{target_row_num}:G{target_row_num}",
                             [[
                                 now_str,
                                 user["account"],
                                 user["name"],
-                                str(new_date),
+                                new_date_str,
                                 new_cat,
                                 float(new_hours),
                                 new_notes.strip(),
@@ -447,7 +441,7 @@ elif user["role"] == "staff":
         st.download_button(
             "📥 下載全體學員檢核總表 (CSV)",
             csv_overview,
-            f"靈性諮商實習總表_{datetime.now().strftime('%Y%m%d')}.csv",
+            f"靈性諮商實習總表_{datetime.now(TW_TZ).strftime('%Y%m%d')}.csv",
             "text/csv",
         )
 
