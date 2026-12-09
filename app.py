@@ -21,17 +21,23 @@ TOTAL_REQUIRED = 108
 # --- 2. 連接 Google Sheets ---
 @st.cache_resource
 def init_connection():
-    try:
-        if "gcp_service_account" in st.secrets:
-            client = gspread.service_account_from_dict(
-                st.secrets["gcp_service_account"]
-            )
-            return client.open_by_key(SHEET_ID)
-    except Exception:
-        pass
-
-    client = gspread.service_account(filename="credentials.json")
+    # 直接從 Streamlit Cloud 的 Secrets 讀取金鑰（若失敗會直接顯示真實錯誤原因）
+    client = gspread.service_account_from_dict(st.secrets["gcp_service_account"])
     return client.open_by_key(SHEET_ID)
+
+
+# def init_connection():
+    # try:
+        # if "gcp_service_account" in st.secrets:
+            # client = gspread.service_account_from_dict(
+                # st.secrets["gcp_service_account"]
+            # )
+            # return client.open_by_key(SHEET_ID)
+    # except Exception:
+        # pass
+
+    # client = gspread.service_account(filename="credentials.json")
+    # return client.open_by_key(SHEET_ID)
 
 try:
     sheet = init_connection()
